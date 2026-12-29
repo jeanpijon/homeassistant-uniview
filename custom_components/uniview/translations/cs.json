@@ -1,0 +1,105 @@
+{
+  "title": "Uniview NVR a kamery",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Připojit Uniview NVR nebo kameru",
+        "description": "Adresa a přihlášení rekordéru (nebo jedné kamery). Vše zůstává v místní síti.",
+        "data": {
+          "host": "Host/IP",
+          "port": "Port HTTP",
+          "username": "Uživatel",
+          "password": "Heslo"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Přihlásit znovu",
+        "description": "{name} odmítl uložené heslo.",
+        "data": {
+          "password": "Heslo"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Zařízení na té adrese a portu neodpovídá, nebo nemluví LAPI.",
+      "invalid_auth": "Zařízení odmítlo jméno nebo heslo."
+    },
+    "abort": {
+      "already_configured": "Toto zařízení už je nastavené.",
+      "reauth_successful": "Heslo bylo aktualizováno."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "online": {
+        "name": "Online"
+      }
+    },
+    "button": {
+      "set_time": {
+        "name": "Nastavit čas"
+      }
+    },
+    "select": {
+      "record_mode": {
+        "name": "Nahrávání",
+        "state": {
+          "off": "Vypnuto",
+          "continuous": "Nepřetržitě",
+          "event": "Při pohybu",
+          "custom": "Vlastní plán"
+        }
+      }
+    },
+    "sensor": {
+      "clock_offset": {
+        "name": "Odchylka hodin"
+      },
+      "disk_status": {
+        "name": "Disk {disk} stav",
+        "state": {
+          "none": "Žádný disk",
+          "unformatted": "Nenaformátovaný",
+          "formatting": "Formátuje se",
+          "normal": "V pořádku",
+          "dormant": "Uspaný",
+          "abnormal": "Porucha",
+          "switching": "Přepíná se",
+          "discharged": "Odpojený"
+        }
+      },
+      "disk_free": {
+        "name": "Disk {disk} volno"
+      },
+      "disk_used": {
+        "name": "Disk {disk} využito"
+      }
+    },
+    "switch": {
+      "motion_detection": {
+        "name": "Detekce pohybu"
+      },
+      "intrusion_detection": {
+        "name": "Detekce průniku"
+      },
+      "tamper_detection": {
+        "name": "Detekce sabotáže"
+      }
+    }
+  },
+  "exceptions": {
+    "no_custom_plan": {
+      "message": "Pro tuto kameru není uložený žádný vlastní plán nahrávání, není k čemu se vrátit."
+    }
+  },
+  "issues": {
+    "clock_drift": {
+      "title": "{name}: špatný čas",
+      "description": "Hodiny {name} se liší od Home Assistantu o {offset} s, nahrávky jsou proto uložené pod špatným časem. Nastavte NTP server (`unvctl ntp`, nebo akce `uniview.call` s `put_system_time_ntp`), nebo stiskněte tlačítko Nastavit čas."
+    },
+    "disk_problem": {
+      "title": "{name}: problém s diskem",
+      "description": "{name} hlásí: {disks}. Dokud disk není v pořádku, nemůže spolehlivě nahrávat."
+    }
+  }
+}

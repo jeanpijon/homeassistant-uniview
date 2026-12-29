@@ -1,0 +1,67 @@
+request:
+  fields:
+    method:
+      required: true
+      example: GET
+      selector:
+        select:
+          options: [GET, PUT, POST, DELETE]
+    path:
+      required: true
+      example: /LAPI/V1.0/System/Time
+      selector:
+        text:
+    query:
+      selector:
+        object:
+    data:
+      selector:
+        object:
+    host:
+      selector:
+        text:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: uniview
+call:
+  fields:
+    name:
+      required: true
+      example: get_channels_storage_schedule_record
+      selector:
+        text:
+    channel:
+      default: 1
+      selector:
+        number:
+          min: 0
+          max: 64
+          mode: box
+    stream:
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 3
+          mode: box
+    id:
+      default: 1
+      selector:
+        number:
+          min: 0
+          max: 1000
+          mode: box
+    query:
+      selector:
+        object:
+    data:
+      selector:
+        object:
+    host:
+      selector:
+        text:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: uniview

@@ -1,0 +1,175 @@
+{
+  "title": "Uniview NVR and cameras",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to a Uniview NVR or camera",
+        "description": "The address and login of the recorder (or of a single camera). Everything stays on the local network.",
+        "data": {
+          "host": "Host/IP",
+          "port": "HTTP port",
+          "username": "User name",
+          "password": "Password"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in again",
+        "description": "{name} refused the saved password.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach the device on that address and port, or it does not speak LAPI.",
+      "invalid_auth": "The device refused the user name or password."
+    },
+    "abort": {
+      "already_configured": "This device is already configured.",
+      "reauth_successful": "The password was updated."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "online": {
+        "name": "Online"
+      }
+    },
+    "button": {
+      "set_time": {
+        "name": "Set time"
+      }
+    },
+    "select": {
+      "record_mode": {
+        "name": "Recording",
+        "state": {
+          "off": "Off",
+          "continuous": "Continuous",
+          "event": "On motion",
+          "custom": "Custom plan"
+        }
+      }
+    },
+    "sensor": {
+      "clock_offset": {
+        "name": "Clock offset"
+      },
+      "disk_status": {
+        "name": "Disk {disk} status",
+        "state": {
+          "none": "No disk",
+          "unformatted": "Unformatted",
+          "formatting": "Formatting",
+          "normal": "Normal",
+          "dormant": "Dormant",
+          "abnormal": "Abnormal",
+          "switching": "Switching",
+          "discharged": "Discharged"
+        }
+      },
+      "disk_free": {
+        "name": "Disk {disk} free"
+      },
+      "disk_used": {
+        "name": "Disk {disk} used"
+      }
+    },
+    "switch": {
+      "motion_detection": {
+        "name": "Motion detection"
+      },
+      "intrusion_detection": {
+        "name": "Intrusion detection"
+      },
+      "tamper_detection": {
+        "name": "Tamper detection"
+      }
+    }
+  },
+  "exceptions": {
+    "no_custom_plan": {
+      "message": "No custom record plan is saved for this camera, so there is none to go back to."
+    }
+  },
+  "issues": {
+    "clock_drift": {
+      "title": "{name}: the clock is wrong",
+      "description": "The clock of {name} differs from Home Assistant's by {offset} s, so its recordings are filed under wrong times. Point it at an NTP server (`unvctl ntp`, or the `uniview.call` action `put_system_time_ntp`), or press the Set time button."
+    },
+    "disk_problem": {
+      "title": "{name}: a disk has a problem",
+      "description": "{name} reports: {disks}. It cannot record reliably until the disk is healthy."
+    }
+  },
+  "services": {
+    "request": {
+      "name": "Send a LAPI request",
+      "description": "Send any request to the device's LightAPI and return its `Data`.",
+      "fields": {
+        "method": {
+          "name": "Method",
+          "description": "GET, PUT, POST or DELETE."
+        },
+        "path": {
+          "name": "Path",
+          "description": "For example /LAPI/V1.0/System/Time."
+        },
+        "query": {
+          "name": "Query",
+          "description": "Query string parameters."
+        },
+        "data": {
+          "name": "Body",
+          "description": "JSON body of a PUT or POST."
+        },
+        "host": {
+          "name": "Host",
+          "description": "Another device with the same login, such as a camera behind the NVR. Default: the NVR."
+        },
+        "config_entry_id": {
+          "name": "Device entry",
+          "description": "Needed only when several devices are set up."
+        }
+      }
+    },
+    "call": {
+      "name": "Call a LAPI interface by name",
+      "description": "Call one of the interfaces of Uniview's LightAPI document by its name (see endpoints.py), filling its channel, stream and id.",
+      "fields": {
+        "name": {
+          "name": "Interface",
+          "description": "For example get_channels_storage_schedule_record."
+        },
+        "channel": {
+          "name": "Channel",
+          "description": "The NVR's channel (a camera itself is 0)."
+        },
+        "stream": {
+          "name": "Stream",
+          "description": "0 main, 1 sub."
+        },
+        "id": {
+          "name": "Id",
+          "description": "The {id} of the path (preset, area, subscription)."
+        },
+        "query": {
+          "name": "Query",
+          "description": "Query string parameters."
+        },
+        "data": {
+          "name": "Body",
+          "description": "JSON body of a PUT or POST."
+        },
+        "host": {
+          "name": "Host",
+          "description": "Another device with the same login. Default: the NVR."
+        },
+        "config_entry_id": {
+          "name": "Device entry",
+          "description": "Needed only when several devices are set up."
+        }
+      }
+    }
+  }
+}

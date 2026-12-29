@@ -40,12 +40,12 @@ class FakeLapi:
         self._runner: web.AppRunner | None = None
         self.port = 0
 
-    async def start(self) -> "FakeLapi":
+    async def start(self, host: str = "127.0.0.1") -> "FakeLapi":
         app = web.Application()
         app.router.add_route("*", "/{tail:.*}", self._handle)
         self._runner = web.AppRunner(app)
         await self._runner.setup()
-        site = web.TCPSite(self._runner, "127.0.0.1", 0)
+        site = web.TCPSite(self._runner, host, 0)
         await site.start()
         self.port = site._server.sockets[0].getsockname()[1]  # type: ignore[union-attr]
         return self
