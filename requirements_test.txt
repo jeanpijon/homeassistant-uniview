@@ -1,3 +1,5 @@
 pytest-homeassistant-custom-component
 # habluetooth 10 dropped recover_adapter, which the plugin's bluetooth fixture patches
 habluetooth<10
+# the ffmpeg integration (a dependency: recordings are replayed through ffmpeg) imports it
+ha-ffmpeg

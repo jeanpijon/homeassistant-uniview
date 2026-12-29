@@ -18,6 +18,7 @@ from .const import DOMAIN, PLATFORMS
 from .coordinator import UniviewCoordinator, configured_channels
 from .endpoints import ENDPOINTS
 from .entity import register_devices
+from .replay import ReplayView
 from .lapi import LapiAuthError, LapiClient, LapiError
 
 _LOGGER = logging.getLogger(__name__)
@@ -92,6 +93,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         path = endpoint.path.format(ch=call.data["channel"], stream=call.data["stream"], id=call.data["id"])
         return await _run(call, endpoint.method, path, call.data.get("query"))
 
+    hass.http.register_view(ReplayView(hass))
     hass.services.async_register(DOMAIN, SERVICE_REQUEST, request, schema=REQUEST_SCHEMA,
                                  supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, SERVICE_CALL, named, schema=CALL_SCHEMA,
