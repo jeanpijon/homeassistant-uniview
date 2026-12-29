@@ -14,6 +14,7 @@ from custom_components.uniview.lapi import (
     LapiConnectionError,
     LapiError,
     LapiNotSupported,
+    LapiRejected,
     empty_week_plan,
     full_week_plan,
     week_plan_kind,
@@ -65,24 +66,25 @@ async def test_not_supported_is_its_own_error(client):
     assert err.value.code == 4
 
 
-async def test_599_is_retried_then_succeeds(client, fake):
-    fake.fail_599 = 2
+async def test_a_single_599_is_retried(client, fake):
+    fake.fail_599 = 1
     assert (await client.device_info())["FirmwareVersion"] == "B3226P72"
 
 
-async def test_599_forever_is_a_connection_error(fake):
+async def test_599_is_a_rejection_after_one_retry(fake):
+    """599 means "rejected" (unsupported interface, invalid value): not worth many retries."""
     fake.fail_599 = 999
-    async with LapiClient("127.0.0.1", "admin", "secret", fake.port, retries=2, backoff=0.01, min_interval=0.0) as c:
-        with pytest.raises(LapiConnectionError, match="599"):
+    async with LapiClient("127.0.0.1", "admin", "secret", fake.port, backoff=0.01, min_interval=0.0) as c:
+        with pytest.raises(LapiRejected, match="599"):
             await c.device_info()
-    assert fake.fail_599 == 996  # one try plus two retries
+    assert fake.fail_599 == 997  # one try plus one retry
 
 
 async def test_requests_are_sent_one_at_a_time(fake):
     """An NVR answers 599 to overlapping requests; the client's lock keeps them apart."""
     fake.reject_overlap = True
     fake.delay = 0.02
-    async with LapiClient("127.0.0.1", "admin", "secret", fake.port, retries=0, min_interval=0.0) as c:
+    async with LapiClient("127.0.0.1", "admin", "secret", fake.port, retries=0, retries_599=0, min_interval=0.0) as c:
         results = await asyncio.gather(*[c.device_info() for _ in range(6)])
     assert len(results) == 6
     assert fake.max_inflight == 1
@@ -107,8 +109,9 @@ async def test_call_unknown_name(client):
 
 async def test_put_writes_and_reads_back(client, fake):
     await client.set_ntp("192.168.11.1", interval=60)
+    # 60 minutes, which the device takes in seconds
     assert fake.store[f"{API}/System/Time/NTP"] == {"Num": 1, "NTPServerInfos": [
-        {"Enabled": 1, "Port": 123, "SynchronizeInterval": 60, "AddressType": 0, "IPAddress": "192.168.11.1"}]}
+        {"Enabled": 1, "Port": 123, "SynchronizeInterval": 3600, "AddressType": 0, "IPAddress": "192.168.11.1"}]}
     assert (await client.ntp())[0]["IPAddress"] == "192.168.11.1"
     await client.set_ntp("pool.ntp.org")
     assert fake.store[f"{API}/System/Time/NTP"]["NTPServerInfos"][0]["DomainName"] == "pool.ntp.org"

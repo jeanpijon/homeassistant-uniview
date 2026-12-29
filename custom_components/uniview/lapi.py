@@ -6,8 +6,9 @@ Facts learned from a real NVR302-08S (firmware B3226P72) and its IPC324/IPC2124 
  * HTTP Digest authentication, port 80, paths below /LAPI/V1.0.
  * Every answer is `{"Response": {"ResponseCode", "ResponseString", "StatusCode", "Data"}}`; code 0 is success,
    4 is "Not Supported". `Data` is a JSON object, or null.
- * The NVR answers HTTP 599 when requests come in a burst, so requests are sent one at a time, a little apart,
-   and a 599 is retried with a growing pause.
+ * HTTP 599 is how the device says "rejected": an interface it does not have (an NVR does not pass `Image/LampCtrl`
+   on to its cameras), a value it does not accept (an NTP interval of 60 s) or, we assume, overload. It is
+   retried once, then raised as LapiRejected. Requests are sent one at a time, a little apart, to be gentle.
  * An NVR addresses its cameras as channels 1.., a camera itself is channel 0.
  * Times in the recording interfaces are UTC epoch seconds.
 """
@@ -60,7 +61,11 @@ class LapiAuthError(LapiError):
 
 
 class LapiConnectionError(LapiError):
-    """The device did not answer, or kept answering 599."""
+    """The device did not answer."""
+
+
+class LapiRejected(LapiError):
+    """The device answered HTTP 599: unsupported interface or an invalid request."""
 
 
 def full_week_plan(arming_type: int = ARM_SCHEDULE, days: range = PLAN_DAYS) -> dict[str, Any]:
@@ -109,7 +114,8 @@ class LapiClient:
         client: httpx.AsyncClient | None = None,
         timeout: float = 10.0,
         min_interval: float = 0.15,
-        retries: int = 4,
+        retries: int = 3,
+        retries_599: int = 1,
         backoff: float = 0.5,
     ) -> None:
         self.host = host
@@ -121,6 +127,7 @@ class LapiClient:
         self._timeout = timeout
         self._min_interval = min_interval
         self._retries = retries
+        self._retries_599 = retries_599
         self._backoff = backoff
         self._lock = asyncio.Lock()
         self._last = 0.0
@@ -148,6 +155,7 @@ class LapiClient:
         body = None if data is None else json.dumps(data)
         headers = {"Content-Type": "application/json"} if body is not None else {}
         last_error: Exception | None = None
+        rejected = 0
         async with self._lock:
             for attempt in range(self._retries + 1):
                 wait = self._last + self._min_interval - time.monotonic()
@@ -167,9 +175,10 @@ class LapiClient:
                     continue
                 self._last = time.monotonic()
                 if response.status_code == 599:
-                    last_error = LapiConnectionError(f"{self.host} answered 599 (too many requests) to {path}", path=path)
-                    if attempt < self._retries:
-                        await asyncio.sleep(self._backoff * 2**attempt)
+                    rejected += 1
+                    last_error = LapiRejected(f"{self.host} rejected {method} {path} (HTTP 599)", path=path)
+                    if rejected <= self._retries_599:
+                        await asyncio.sleep(self._backoff * 2**rejected)
                         continue
                     break
                 if response.status_code == 401:
@@ -238,8 +247,12 @@ class LapiClient:
         return (await self.get(f"{API}/System/Time/NTP") or {}).get("NTPServerInfos", [])
 
     async def set_ntp(self, address: str, enabled: bool = True, interval: int = 60, port: int = 123) -> None:
-        """Point the device's clock at an NTP server (`interval` is in minutes)."""
-        info: dict[str, Any] = {"Enabled": 1 if enabled else 0, "Port": port, "SynchronizeInterval": interval}
+        """Point the device's clock at an NTP server; `interval` is in minutes.
+
+        The device takes seconds, and an NVR only these: 5, 10, 15, 30 min, 1, 2, 3, 6, 12 h, 1 day, 1 week
+        (a camera: 30..3600 s). Anything else is rejected with HTTP 599.
+        """
+        info: dict[str, Any] = {"Enabled": 1 if enabled else 0, "Port": port, "SynchronizeInterval": interval * 60}
         if address.replace(".", "").isdigit():
             info.update(AddressType=0, IPAddress=address)
         else:
