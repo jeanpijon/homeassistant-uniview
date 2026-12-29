@@ -11,10 +11,10 @@ from homeassistant.components.media_source import BrowseMediaSource, MediaSource
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import CONF_TRANSCODE, DOMAIN
 from .coordinator import UniviewCoordinator, configured_channels
 from .lapi import LapiError
-from .replay import URL
+from .replay import URL, URL_H264
 
 MONTHS_BACK = 12
 # bits of a recording's RecordType (LAPI document): which kind of event started it
@@ -63,7 +63,9 @@ class UniviewMediaSource(MediaSource):
         except ValueError:
             raise Unresolvable(f"{item.identifier} is not a recording") from None
         self._coordinator(entry_id)
-        path = URL.format(entry_id=entry_id, channel=channel, begin=begin, end=end)
+        # entry option: replay as H.264 for browsers that cannot decode the cameras' H.265
+        template = URL_H264 if self._coordinator(entry_id).config_entry.options.get(CONF_TRANSCODE) else URL
+        path = template.format(entry_id=entry_id, channel=channel, begin=begin, end=end)
         return PlayMedia(async_sign_path(self.hass, path, timedelta(hours=2)), "video/mp4")
 
     # -- browsing ----------------------------------------------------------------------------------------

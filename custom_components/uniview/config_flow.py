@@ -6,11 +6,12 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.core import callback
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 
 from . import make_client
-from .const import DOMAIN
+from .const import CONF_TRANSCODE, DOMAIN
 from .lapi import DEFAULT_PORT, LapiAuthError, LapiError
 
 
@@ -19,6 +20,11 @@ class UniviewConfigFlow(ConfigFlow, domain=DOMAIN):
 
     def __init__(self) -> None:
         self._reauth_entry = None
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> "UniviewOptionsFlow":
+        return UniviewOptionsFlow()
 
     async def _check(self, host: str, port: int, username: str, password: str) -> tuple[dict[str, Any] | None, str | None]:
         client = make_client(self.hass, host, port, username, password)
@@ -66,3 +72,11 @@ class UniviewConfigFlow(ConfigFlow, domain=DOMAIN):
             errors["base"] = error
         return self.async_show_form(step_id="reauth_confirm", errors=errors, description_placeholders={"name": entry.title},
                                     data_schema=vol.Schema({vol.Required(CONF_PASSWORD): str}))
+
+
+class UniviewOptionsFlow(OptionsFlow):
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(data={**self.config_entry.options, **user_input})
+        return self.async_show_form(step_id="init", data_schema=vol.Schema({
+            vol.Required(CONF_TRANSCODE, default=self.config_entry.options.get(CONF_TRANSCODE, False)): bool}))

@@ -101,5 +101,18 @@
       "title": "{name}: problém s diskem",
       "description": "{name} hlásí: {disks}. Dokud disk není v pořádku, nemůže spolehlivě nahrávat."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Přehrávání záznamů",
+        "data": {
+          "transcode": "Přehrávat záznamy jako 720p H.264"
+        },
+        "data_description": {
+          "transcode": "Kamery nahrávají H.265, které ne každý prohlížeč přehraje. Převod zabere velkou část jednoho jádra procesoru, dokud se záznam přehrává."
+        }
+      }
+    }
   }
 }

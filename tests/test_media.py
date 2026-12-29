@@ -62,16 +62,20 @@ async def test_an_unknown_device_is_unresolvable(hass, nvr, loaded):
 def test_the_nvr_login_goes_into_the_rtsp_address():
     url = replay.with_login("rtsp://192.168.11.115:554/c1/b1/e2/replay/", "admin", "p@ss:w/rd")
     assert url == "rtsp://admin:p%40ss%3Aw%2Frd@192.168.11.115:554/c1/b1/e2/replay/"
-    command = replay.ffmpeg_command("ffmpeg", url)
-    assert command[0] == "ffmpeg" and "-c" in command and command[command.index("-i") + 1] == url
+    command = replay.ffmpeg_command("ffmpeg", url, 84)
+    assert command[0] == "ffmpeg" and command[command.index("-i") + 1] == url
     assert command[-1] == "pipe:1" and "frag_keyframe+empty_moov+default_base_moof" in command
+    # it stops by itself: the NVR does not end a replay (found live: ffmpeg hung after the last frame)
+    assert command[command.index("-t") + 1] == "84" and "-timeout" in command
+    assert command[command.index("-c:v") + 1] == "copy"
+    assert "libx264" in replay.ffmpeg_command("ffmpeg", url, 84, h264=True)
 
 
 async def test_the_replay_view_streams_what_ffmpeg_makes(hass, hass_client, nvr, loaded, monkeypatch):
     seen = {}
 
-    def fake_command(binary, rtsp_url):
-        seen["rtsp"] = rtsp_url
+    def fake_command(binary, rtsp_url, duration, h264=False):
+        seen["rtsp"], seen["duration"], seen["h264"] = rtsp_url, duration, h264
         return [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'MP4DATA' * 20000)"]
 
     monkeypatch.setattr(replay, "ffmpeg_command", fake_command)
@@ -82,6 +86,21 @@ async def test_the_replay_view_streams_what_ffmpeg_makes(hass, hass_client, nvr,
     assert len(body) == 7 * 20000 and body.startswith(b"MP4DATA")
     # the address came from the NVR (the fixture's RecordURL answer is a callable here), with the login in it
     assert seen["rtsp"].startswith("rtsp://admin:secret@192.168.11.115:554/c1/")
+    assert seen["duration"] == 84 and seen["h264"] is False
+    response = await client.get(f"/api/uniview/replay/{loaded.entry_id}/1/1749688244/1749688328/h264")
+    assert response.status == 200 and seen["h264"] is True
+
+
+async def test_the_transcode_option_picks_the_h264_url(hass, nvr, loaded):
+    hass.config_entries.async_update_entry(loaded, options={"transcode": True})
+    play = await media_source.async_resolve_media(hass, f"media-source://{DOMAIN}/{loaded.entry_id}/1/2025-06/2025-06-12/100-200", None)
+    assert play.url.startswith(f"/api/uniview/replay/{loaded.entry_id}/1/100/200/h264?authSig=")
+
+
+async def test_options_flow_sets_the_transcode_option(hass, nvr, loaded):
+    result = await hass.config_entries.options.async_init(loaded.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"transcode": True})
+    assert result["type"].value == "create_entry" and loaded.options["transcode"] is True
 
 
 async def test_the_replay_view_refuses_what_is_not_a_recording(hass, hass_client, nvr, loaded):

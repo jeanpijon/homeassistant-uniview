@@ -29,3 +29,6 @@ DISK_STATUS = {
 DISK_OK = 3
 
 RECORD_MODES = ["off", "continuous", "event", "custom"]
+
+# option: replay recordings as 720p H.264 (the cameras record H.265, which not every browser plays)
+CONF_TRANSCODE = "transcode"

@@ -171,5 +171,18 @@
         }
       }
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Replay recordings",
+        "data": {
+          "transcode": "Play recordings as 720p H.264"
+        },
+        "data_description": {
+          "transcode": "The cameras record H.265, which not every browser plays. Converting uses a good part of one processor core while a recording plays."
+        }
+      }
+    }
   }
 }
