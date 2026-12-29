@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Look at and control a Uniview NVR or camera over its local LAPI, without Uniview's Windows tools.
+
+    unvctl info                          model, firmware, serial number
+    unvctl time                          device clock against this computer's, time zone, NTP setting
+    unvctl channels                      the NVR's cameras (name, address, online)
+    unvctl hdd                           the NVR's disks
+    unvctl schedule [CH|all]             record plan per channel (off / continuous / event / custom)
+    unvctl calendar CH YYYY-MM           days with recordings (1 event, 2 continuous)
+    unvctl records CH YYYY-MM-DD         the recordings of a day (local time) and their replay URL
+    unvctl endpoints [TEXT]              the interfaces of the LAPI document this tool knows by name
+    unvctl get PATH_OR_NAME [key=value]  any GET: /LAPI/V1.0/... or a name such as get_system_time_dst (--ch N)
+
+Changes only happen with --apply (without it the tool says what it would send):
+
+    unvctl ntp ADDRESS [--interval MIN]       NTP server of the device (the clock then follows it)
+    unvctl set-time                           set the device clock to this computer's (NTP is better)
+    unvctl schedule-set CH|all MODE           MODE = off | continuous | event; keeps pre/post record times
+    unvctl put PATH_OR_NAME JSON [--ch N]     any PUT or POST
+    unvctl reboot
+
+The previous record plans are written to --backup-dir before schedule-set changes them.
+
+The device: UNV_HOST (default 192.168.11.115, the NVR), UNV_PORT (80), UNV_USER (admin) and the password
+from UNV_PASSWORD_FILE (first line) or UNV_PASSWORD. The password is never taken from the command line.
+httpx is needed; the workstation has none, so run it in the test image:
+
+    docker run --rm --network host -v $PWD:/w -v SECRETDIR:/s -e UNV_PASSWORD_FILE=/s/unv.pw -w /w \\
+        foxtrot-test python -I tools/unvctl hdd
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import datetime as dt
+import json
+import os
+import sys
+import time
+import types
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+# lapi.py has no Home Assistant imports; load it without running the integration's __init__.
+_PKG = Path(__file__).resolve().parent.parent / "custom_components" / "uniview"
+_pkg = types.ModuleType("unv")
+_pkg.__path__ = [str(_PKG)]  # type: ignore[attr-defined]
+sys.modules["unv"] = _pkg
+from unv import lapi  # noqa: E402
+from unv.endpoints import ENDPOINTS  # noqa: E402
+
+LOCAL = ZoneInfo("Europe/Prague")
+DISK_STATUS = {0: "none/idle", 1: "unformatted", 2: "formatting", 3: "normal", 4: "dormant", 5: "abnormal",
+               6: "switching", 7: "discharged"}
+RECORD_STATUS = {0: "-", 1: "event", 2: "continuous"}
+
+
+def password() -> str:
+    path = os.environ.get("UNV_PASSWORD_FILE")
+    if path:
+        return Path(path).read_text().splitlines()[0]
+    if "UNV_PASSWORD" in os.environ:
+        return os.environ["UNV_PASSWORD"]
+    sys.exit("set UNV_PASSWORD_FILE (or UNV_PASSWORD)")
+
+
+def show(data: object) -> None:
+    print(json.dumps(data, indent=2, ensure_ascii=False))
+
+
+def channel_ids(spec: str, channels: list[dict]) -> list[int]:
+    if spec == "all":
+        return [c["ID"] for c in channels if c.get("Status") == 1]
+    return [int(spec)]
+
+
+def resolve(target: str, ch: int | None, args_query: list[str]) -> tuple[str, str]:
+    """(method, path) for `target`: a path, or the name of an interface of the document."""
+    if target.startswith("/"):
+        return "GET", target
+    try:
+        endpoint = ENDPOINTS[target]
+    except KeyError:
+        sys.exit(f"no interface called {target!r}; try: unvctl endpoints {target.split('_')[-1]}")
+    fields = {"ch": ch if ch is not None else 0, "stream": 0, "id": 1}
+    return endpoint.method, endpoint.path.format(**fields)
+
+
+async def run(args: argparse.Namespace) -> int:
+    host = os.environ.get("UNV_HOST", "192.168.11.115")
+    port = int(os.environ.get("UNV_PORT", "80"))
+    user = os.environ.get("UNV_USER", "admin")
+    cmd = args.cmd
+    if cmd == "endpoints":
+        for name, e in ENDPOINTS.items():
+            if not args.text or args.text.lower() in (name + e.description).lower():
+                print(f"{e.method:6} {e.path:78} {e.scope:12} {name}")
+        return 0
+
+    async with lapi.LapiClient(host, user, password(), port) as c:
+        if cmd == "info":
+            show(await c.device_info())
+        elif cmd == "time":
+            t = await c.time()
+            now = int(time.time())
+            print(f"device {dt.datetime.fromtimestamp(t['DeviceTime'], LOCAL):%Y-%m-%d %H:%M:%S %Z} "
+                  f"(zone {t['TimeZone']}); this computer {dt.datetime.fromtimestamp(now, LOCAL):%Y-%m-%d %H:%M:%S %Z}; "
+                  f"the device is {now - t['DeviceTime']:+d} s behind")
+            for n in await c.ntp():
+                print("NTP:", {k: v for k, v in n.items() if v not in ("", None)})
+            try:
+                print("DST:", await c.call("get_system_time_dst"))
+            except lapi.LapiError as err:
+                print("DST:", err)
+        elif cmd == "channels":
+            for ch in await c.channels():
+                addr = (ch.get("AddressInfo") or {}).get("Address", "")
+                print(f"{ch['ID']:2}  {'online ' if ch.get('Status') == 1 else 'OFFLINE'}  {ch.get('Name', ''):20} "
+                      f"{addr:15} {ch.get('Manufacturer', '')} {ch.get('DeviceModel', '')}")
+        elif cmd == "hdd":
+            data = await c.containers()
+            for d in data.get("LocalHDDList", []):
+                total, free = d.get("TotalCapacity", 0), d.get("RemainCapacity", 0)
+                print(f"disk {d['ID']}: {DISK_STATUS.get(d['Status'], d['Status'])}, "
+                      f"{'read/write' if d.get('Property') == 0 else 'property ' + str(d.get('Property'))}, "
+                      f"{total / 1024:.0f} GB, free {free / 1024:.1f} GB, {d.get('Manufacturer', '')}")
+        elif cmd in ("schedule", "schedule-set"):
+            channels = await c.channels()
+            for ch in channel_ids(args.ch, channels):
+                current = await c.record_schedule(ch)
+                kind = lapi.week_plan_kind(current.get("WeekPlan"))
+                if cmd == "schedule":
+                    rule = current.get("RecordRule", {})
+                    print(f"channel {ch}: enabled={current.get('Enabled')} plan={kind} pre={rule.get('PreRecordTime')}s "
+                          f"post={rule.get('PostRecordTime')}s")
+                    continue
+                arming = {"continuous": lapi.ARM_SCHEDULE, "event": lapi.ARM_MOTION}.get(args.mode)
+                new = {**current, "Enabled": 1,
+                       "WeekPlan": lapi.empty_week_plan() if args.mode == "off" else lapi.full_week_plan(arming)}
+                print(f"channel {ch}: {kind} -> {args.mode}")
+                if args.apply:
+                    backup = Path(args.backup_dir)
+                    backup.mkdir(parents=True, exist_ok=True)
+                    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+                    (backup / f"record-schedule-ch{ch}-{stamp}.json").write_text(json.dumps(current, indent=1))
+                    await c.set_record_schedule(ch, new)
+                    after = await c.record_schedule(ch)
+                    print(f"   written; reads back as {lapi.week_plan_kind(after.get('WeekPlan'))}")
+        elif cmd == "calendar":
+            year, month = (int(x) for x in args.month.split("-"))
+            days = await c.calendar(args.ch, year, month)
+            print(" ".join(f"{i + 1}:{RECORD_STATUS.get(v, v)}" for i, v in enumerate(days) if v) or "no recordings")
+        elif cmd == "records":
+            day = dt.datetime.strptime(args.day, "%Y-%m-%d").replace(tzinfo=LOCAL)
+            begin, end = int(day.timestamp()), int((day + dt.timedelta(days=1)).timestamp())
+            infos = (await c.records(args.ch, begin, end)).get("RecordInfos", [])
+            for r in infos:
+                print(f"{dt.datetime.fromtimestamp(r['Begin'], LOCAL):%H:%M:%S}-{dt.datetime.fromtimestamp(r['End'], LOCAL):%H:%M:%S} "
+                      f"type {r.get('RecordType')}  {r['End'] - r['Begin']:4d} s")
+            print(f"{len(infos)} recordings")
+            if infos:
+                print(await c.record_url(args.ch, infos[0]["Begin"], infos[0]["End"]))
+        elif cmd == "get":
+            method, path = resolve(args.target, args.ch, args.query)
+            if method != "GET":
+                sys.exit(f"{args.target} is a {method}; use `put`")
+            show(await c.get(path, **dict(q.split("=", 1) for q in args.query)))
+        elif cmd == "ntp":
+            print(f"NTP server {args.address}, every {args.interval} min")
+            if args.apply:
+                await c.set_ntp(args.address, True, args.interval)
+                print("now:", await c.ntp())
+        elif cmd == "set-time":
+            now = int(time.time())
+            print(f"set the device clock to {dt.datetime.fromtimestamp(now, LOCAL):%Y-%m-%d %H:%M:%S %Z}")
+            if args.apply:
+                await c.set_time(now)
+                print("now:", (await c.time())["DeviceTime"] - now, "s from this computer")
+        elif cmd == "put":
+            method, path = resolve(args.target, args.ch, [])
+            if args.target.startswith("/"):
+                method = args.method
+            body = json.loads(args.json)
+            print(f"{method} {path}\n{json.dumps(body, indent=1)}")
+            if args.apply:
+                show(await c.request(method, path, body))
+        elif cmd == "reboot":
+            print("reboot the device")
+            if args.apply:
+                await c.reboot()
+        if not getattr(args, "apply", True) and cmd in ("ntp", "set-time", "put", "reboot", "schedule-set"):
+            print("(dry run: add --apply to do it)")
+    return 0
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description="Uniview LAPI tool", formatter_class=argparse.RawDescriptionHelpFormatter,
+                                epilog=__doc__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    for name in ("info", "time", "channels", "hdd", "reboot", "set-time"):
+        sub.add_parser(name)
+    s = sub.add_parser("schedule"); s.add_argument("ch", nargs="?", default="all")
+    s = sub.add_parser("schedule-set"); s.add_argument("ch"); s.add_argument("mode", choices=["off", "continuous", "event"])
+    s.add_argument("--backup-dir", default="./unvctl-backup")
+    s = sub.add_parser("calendar"); s.add_argument("ch", type=int); s.add_argument("month")
+    s = sub.add_parser("records"); s.add_argument("ch", type=int); s.add_argument("day")
+    s = sub.add_parser("endpoints"); s.add_argument("text", nargs="?")
+    s = sub.add_parser("get"); s.add_argument("target"); s.add_argument("query", nargs="*"); s.add_argument("--ch", type=int)
+    s = sub.add_parser("ntp"); s.add_argument("address"); s.add_argument("--interval", type=int, default=60)
+    s = sub.add_parser("put"); s.add_argument("target"); s.add_argument("json"); s.add_argument("--ch", type=int)
+    s.add_argument("--method", default="PUT", choices=["PUT", "POST", "DELETE"], help="for a raw path")
+    for name in ("ntp", "set-time", "schedule-set", "put", "reboot"):
+        sub.choices[name].add_argument("--apply", action="store_true", help="really do it")
+    try:
+        return asyncio.run(run(p.parse_args()))
+    except lapi.LapiError as err:
+        print(f"unvctl: {err}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
