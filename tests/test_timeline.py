@@ -223,7 +223,7 @@ async def test_the_last_event_sensor_tells_the_card_where_to_ask(hass, hass_clie
 
 async def test_the_card_is_served_to_the_frontend(hass, hass_client_no_auth, nvr, nvr_entry, extra_js):
     await setup(hass, nvr_entry)
-    extra_js.assert_called_once_with(hass, "/uniview_static/surveillance-station-card.js?v=0.2.0")
+    extra_js.assert_called_once_with(hass, "/uniview_static/surveillance-station-card.js?v=0.2.1")
     client = await hass_client_no_auth()
     card = await client.get("/uniview_static/surveillance-station-card.js")
     assert card.status == 200 and "surveillance-station-card" in await card.text()

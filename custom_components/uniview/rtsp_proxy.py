@@ -10,11 +10,18 @@ interleaved RTP goes through without being looked at.
 The NVR does not end a replay: after the last frame of the window it just goes quiet, and ffmpeg would wait for its
 own socket timeout (5 s) and then for an answer to its TEARDOWN (5 s more). So when the NVR has sent video and then
 nothing for `idle` seconds, the forwarder closes the connection, which ffmpeg takes as the end of the file.
+
+The third job is repairing the video. The NVR sends some small HEVC pictures (P-frames, a few per keyframe interval)
+as a fragmentation unit with both the start and the end bit set. That is a whole NAL unit in one packet, but ffmpeg's
+depacketizer rejects it ("Illegal combination of S and E bit in RTP/HEVC packet") and drops the picture, and every
+picture that refers to it then fails to decode, up to the next keyframe (12 s on these cameras). The forwarder rewrites
+such a packet as a plain single-NAL packet. Which packets are HEVC video comes from the SDP of the DESCRIBE answer.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
+import re
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -22,6 +29,93 @@ RTSP_PORT = 554
 LIMIT = 1 << 16
 # More than the answer to a PLAY (a few hundred bytes) and a packet or two of video: the replay has started.
 STARTED_AFTER = 2048
+
+
+_VIDEO_PT = re.compile(rb"a=rtpmap:(\d+) H265/90000")
+_CONTENT_LENGTH = re.compile(rb"\r\ncontent-length:\s*(\d+)", re.IGNORECASE)
+HEVC_FU = 49  # NAL unit type of a fragmentation unit
+
+
+def fix_hevc_packet(packet: bytes, video_pt: int) -> bytes:
+    """An RTP packet of HEVC video; a fragmentation unit with both S and E set becomes a single NAL unit packet."""
+    if len(packet) < 16 or packet[1] & 0x7F != video_pt:
+        return packet
+    offset = 12 + 4 * (packet[0] & 0x0F)  # fixed header and CSRC list
+    if packet[0] & 0x10:  # header extension: 4 bytes and as many words as it says (the NVR sends one)
+        if len(packet) < offset + 4:
+            return packet
+        offset += 4 + 4 * int.from_bytes(packet[offset + 2:offset + 4], "big")
+    if len(packet) < offset + 3 or (packet[offset] >> 1) & 0x3F != HEVC_FU or packet[offset + 2] & 0xC0 != 0xC0:
+        return packet
+    # PayloadHdr (F, type 49, layer, tid) + FU header (S, E, type) + data  ->  NAL header (F, type, layer, tid) + data
+    nal_header = bytes(((packet[offset] & 0x81) | ((packet[offset + 2] & 0x3F) << 1), packet[offset + 1]))
+    return packet[:offset] + nal_header + packet[offset + 3:]
+
+
+def _is_fragment_start_end(buffer: bytearray, start: int, length: int, video_pt: int) -> bool:
+    """Is buffer[start:start + length] an HEVC fragmentation unit with S and E set? (Looks, copies nothing.)"""
+    if length < 16 or buffer[start + 1] & 0x7F != video_pt:
+        return False
+    offset = start + 12 + 4 * (buffer[start] & 0x0F)
+    if buffer[start] & 0x10:
+        if offset + 4 > start + length:
+            return False
+        offset += 4 + 4 * ((buffer[offset + 2] << 8) | buffer[offset + 3])
+    return (offset + 3 <= start + length and (buffer[offset] >> 1) & 0x3F == HEVC_FU and buffer[offset + 2] & 0xC0 == 0xC0)
+
+
+class StreamFixer:
+    """The NVR-to-client direction: RTSP answers (text) and interleaved RTP/RTCP frames (`$`, channel, length, data).
+    Everything passes through as it came, except that the video's S+E fragments are rewritten (fix_hevc_packet).
+    If the stream is not what it expects it gives up and passes the rest through untouched."""
+
+    def __init__(self) -> None:
+        self._buffer = bytearray()
+        self._video_pt: int | None = None
+        self._gave_up = False
+
+    def feed(self, data: bytes) -> bytes:
+        if self._gave_up:
+            return data
+        buffer = self._buffer
+        buffer += data
+        size = len(buffer)
+        out = bytearray()
+        i = run = 0  # run: where the stretch that is passed on unchanged begins
+        while i < size:
+            if buffer[i] == 0x24:  # an interleaved frame
+                if size - i < 4:
+                    break
+                length = (buffer[i + 2] << 8) | buffer[i + 3]
+                if size - i < 4 + length:
+                    break
+                if (self._video_pt is not None and buffer[i + 1] % 2 == 0  # even channel: RTP (odd is RTCP)
+                        and _is_fragment_start_end(buffer, i + 4, length, self._video_pt)):
+                    out += buffer[run:i]
+                    fixed = fix_hevc_packet(bytes(buffer[i + 4:i + 4 + length]), self._video_pt)
+                    out += bytes((0x24, buffer[i + 1])) + len(fixed).to_bytes(2, "big") + fixed
+                    run = i + 4 + length
+                i += 4 + length
+            elif size - i < 5 and b"RTSP/".startswith(bytes(buffer[i:])):  # the start of an answer is not here yet
+                break
+            elif buffer.startswith(b"RTSP/", i):  # an answer: header, then a body of Content-Length bytes
+                end = buffer.find(b"\r\n\r\n", i)
+                if end < 0:
+                    break
+                match = _CONTENT_LENGTH.search(bytes(buffer[i:end + 2]))
+                length = int(match.group(1)) if match else 0
+                if size - (end + 4) < length:
+                    break
+                if length and (found := _VIDEO_PT.search(bytes(buffer[end + 4:end + 4 + length]))):
+                    self._video_pt = int(found.group(1))
+                i = end + 4 + length
+            else:  # not RTSP: pass everything on, unchanged, from here
+                _LOGGER.debug("RTSP forwarder: unexpected data from the NVR, not repairing the video")
+                self._gave_up = True
+                i = size
+        out += buffer[run:i]
+        del buffer[:i]
+        return bytes(out)
 
 
 class RtspProxy:
@@ -90,6 +184,7 @@ class RtspProxy:
     async def _to_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, playing: asyncio.Event) -> None:
         """The NVR's answers and the video: as they come, until the NVR has gone quiet after sending a replay."""
         since_play = 0
+        fixer = StreamFixer()
         while True:
             if not playing.is_set():
                 wait = None
@@ -104,8 +199,9 @@ class RtspProxy:
                 return
             if playing.is_set():
                 since_play += len(data)
-            writer.write(data)
-            await writer.drain()
+            if data := fixer.feed(data):
+                writer.write(data)
+                await writer.drain()
 
     async def _to_nvr(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, playing: asyncio.Event) -> None:
         """The client's requests (text) and its RTCP (`$` frames). Only PLAY is changed."""

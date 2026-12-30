@@ -94,6 +94,11 @@ ffmpeg cannot add that header, so it talks to a small local forwarder (`rtsp_pro
 a replay once the NVR has gone quiet (the NVR never ends one itself). Eight times is also the fastest playback the
 card offers, and the fastest the NVR can keep up with.
 
+The forwarder also repairs the video. The NVR sends some small HEVC pictures as a fragment that is both the first and
+the last of its picture, which ffmpeg rejects as illegal and drops ("Illegal combination of S and E bit"); every
+picture that refers to a dropped one then fails to decode, up to the next keyframe (12 s on these cameras). The
+forwarder rewrites such a packet as an ordinary one, and the clips decode without a single error.
+
 **HEVC:** the cameras record H.265. Safari, iOS and the Companion app on current phones, and Chrome on a computer with
 hardware HEVC decoding play it; otherwise turn on the option *Play recordings as 720p H.264*. That converts on the
 CPU (a good part of a core, in real time only), so use a short `chunk` (20) with it and expect no speed-up.
