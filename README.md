@@ -3,8 +3,9 @@
 Control a Uniview (UNV) NVR and its cameras from Home Assistant, entirely on the local network, through the
 devices' own **LAPI** (LightAPI) REST interface: no cloud, no Windows tools (EZStation / EZTools).
 
-Live view and the cameras' own buttons come from Home Assistant's built-in ONVIF integration. This integration
-adds what ONVIF does not give:
+It is also an **NVR app**: live view and the NVR's recordings on a scrollable, zoomable time scale with seeking,
+speed-up and motion markers, as a dashboard (see [The app](#the-app)). The cameras' own buttons (IR, reboot) still
+come from Home Assistant's built-in ONVIF integration. This integration adds what ONVIF does not give:
 
 * the **recorder's health**: disks (status, free space), the **clock** (a recorder with a wrong clock files its
   recordings under wrong times), and repair issues when either is wrong;
@@ -12,7 +13,8 @@ adds what ONVIF does not give:
 * **detection** per camera: arm and disarm motion, intrusion and tamper detection;
 * **alarms pushed by the NVR**: motion and video loss per camera as sensors that go on *and off*, plus a
   `uniview_alarm` event for every alarm;
-* the NVR's **recordings in the Media panel**, played through Home Assistant (nothing is stored);
+* each camera as a **camera entity** (main and sub stream, straight from the NVR), and the NVR's **recordings** on
+  a time scale card and in the Media panel, played through Home Assistant;
 * **every other LAPI call**, from automations and scripts (`uniview.request`, `uniview.call`).
 
 Developed against an NVR302-08S (firmware B3226P72) with IPC324LR3 and IPC2124LR3 cameras. Other models should work
@@ -28,7 +30,7 @@ address and login of the NVR (or of one camera). The same login is used for the 
 | What | Entities |
 | --- | --- |
 | NVR | clock offset (s), per disk: status, free space, used %; buttons *Set time*, *Restart*; *Alarm push* (is the subscription alive) |
-| Each camera (a device behind the NVR) | *Online* (does the NVR reach it; Home Assistant's ONVIF connection cannot tell a hung camera), *Recording* (select: off / continuous / on motion / custom plan), *Motion*, *Video loss* (pushed alarms), switches *Motion detection*, *Intrusion detection*, *Tamper detection* |
+| Each camera (a device behind the NVR) | *Main stream* and *Sub stream* (camera entities), *Last event* (when it last saw motion; what the time scale card is bound to), *Online* (does the NVR reach it; Home Assistant's ONVIF connection cannot tell a hung camera), *Recording* (select: off / continuous / on motion / custom plan), *Motion*, *Video loss* (pushed alarms), switches *Motion detection*, *Intrusion detection*, *Tamper detection* |
 
 *Custom plan* is a record plan set up elsewhere. Leaving it for another mode saves it, and *Custom plan* brings it
 back; without a saved one the choice is refused. Switching *Motion detection* off keeps the plan it replaced.
@@ -58,6 +60,43 @@ with `type` (as the device says it, e.g. `MotionAlarmOn`), `kind` (`motion`, `vi
 (`true` / `false`, `null` for a one-off event), `channel` (the camera, `null` for a disk or the system),
 `source_type`, `source_id`, `timestamp`, `device`, `config_entry_id`. Motion on the NVR has an end event; the ONVIF
 motion sensors of these cameras never turned off.
+
+## The app
+
+The **time scale card** is [a fork](https://github.com/jeanpijon/ha-surveillance-station) of
+larsoss' [ha-surveillance-station](https://github.com/larsoss/ha-surveillance-station) card (MIT), bundled in
+`frontend/` and loaded by the integration (`tools/sync_card.sh TAG` copies it in). Drag the bar to scroll through
+time and let go to play from the white line, or tap a spot; +/- zoom the bar (5 minutes to a day); the speed
+button cycles 1x, 2x, 4x, 8x; *Last event* / *Next event* jump to motion; *LIVE* goes back to the camera. Grey is
+recording, blue is motion (the NVR marks the segments it cut for an event), the hatched part is the future.
+
+```yaml
+type: custom:surveillance-station-card
+title: Recordings
+cameras:                      # one card, a button per camera; switching keeps the moment you were watching
+  - {entity: sensor.gate_last_event, live_entity: camera.gate_sub_stream, name: Gate}
+  - {entity: sensor.garden_last_event, live_entity: camera.garden_sub_stream, name: Garden}
+chunk: 60
+first_chunk: 10               # the first piece after a jump is short, so it starts sooner
+fetch_time: 8                 # the next piece is asked for early enough to keep up at 8x
+ptz: false
+```
+
+[`docs/kamery.example.yaml`](https://github.com/jeanpijon/homeassistant-uniview/blob/main/docs/kamery.example.yaml)
+shows a whole dashboard (live grid, recordings, settings) as used at home.
+
+How it works: the card is bound to the camera's *Last event* sensor, whose attributes name the websocket command
+(`uniview/timeline`: recordings and events between two times, from the NVR's own recording list) and the clip
+address (`/api/uniview/play/<entry>/<channel>/<start>_<seconds>.mp4`). A clip is a complete MP4 (iOS needs Range
+requests) that ffmpeg copies from the NVR's replay into a small cache in `/tmp` (12 files, 15 minutes). The NVR sends
+a replay as fast as it can when the request says `Rate-Control: no`, about eight times real time (a minute in 7 s);
+ffmpeg cannot add that header, so it talks to a small local forwarder (`rtsp_proxy.py`) that does, and that also ends
+a replay once the NVR has gone quiet (the NVR never ends one itself). Eight times is also the fastest playback the
+card offers, and the fastest the NVR can keep up with.
+
+**HEVC:** the cameras record H.265. Safari, iOS and the Companion app on current phones, and Chrome on a computer with
+hardware HEVC decoding play it; otherwise turn on the option *Play recordings as 720p H.264*. That converts on the
+CPU (a good part of a core, in real time only), so use a short `chunk` (20) with it and expect no speed-up.
 
 ## Recordings
 
@@ -112,7 +151,7 @@ is not part of this repository.
 ## Development
 
 ```
-docker run --rm -v $PWD:/w -w /w <image with pytest-homeassistant-custom-component and ha-ffmpeg> pytest -q
+docker run --rm -v $PWD:/w -w /w <image with pytest-homeassistant-custom-component, ha-ffmpeg and PyTurboJPEG> pytest -q
 ```
 
 `tests/fake_lapi.py` is a fake device (Digest login, the LAPI envelope); `tests/fixtures/nvr.json` holds real

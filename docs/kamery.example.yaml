@@ -1,0 +1,192 @@
+# The NVR as an app: live view, recordings on a time scale, and the NVR's settings.
+# Entities come from the own `uniview` integration (github.com/jeanpijon/homeassistant-uniview); the time scale is its
+# bundled card (a fork of larsoss/ha-surveillance-station).
+title: Kamery
+views:
+  - title: Živě
+    path: zive
+    icon: mdi:cctv
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Živě
+            icon: mdi:cctv
+          - type: picture-entity
+            entity: camera.hlavni_dvere_sub_stream
+            name: Hlavní dveře
+            camera_view: live
+            show_state: false
+            tap_action:
+              action: more-info
+              entity: camera.hlavni_dvere_main_stream
+          - type: picture-entity
+            entity: camera.zahrada_sub_stream
+            name: Zahrada
+            camera_view: live
+            show_state: false
+            tap_action:
+              action: more-info
+              entity: camera.zahrada_main_stream
+          - type: picture-entity
+            entity: camera.terasa_sub_stream
+            name: Terasa
+            camera_view: live
+            show_state: false
+            tap_action:
+              action: more-info
+              entity: camera.terasa_main_stream
+          - type: picture-entity
+            entity: camera.brana_sub_stream
+            name: Brána
+            camera_view: live
+            show_state: false
+            tap_action:
+              action: more-info
+              entity: camera.brana_main_stream
+          - type: picture-entity
+            entity: camera.servis_sub_stream
+            name: Servis
+            camera_view: live
+            show_state: false
+            tap_action:
+              action: more-info
+              entity: camera.servis_main_stream
+  - title: Záznamy
+    path: zaznamy
+    icon: mdi:history
+    type: panel
+    cards:
+      # Drag the time scale or tap it to play from there; +/- zoom it; the speed button cycles 1x to 8x; the buttons
+      # above the picture switch camera at the same moment.
+      - type: custom:surveillance-station-card
+        title: Záznamy
+        cameras:
+          - entity: sensor.hlavni_dvere_last_event
+            live_entity: camera.hlavni_dvere_sub_stream
+            name: Hlavní dveře
+          - entity: sensor.zahrada_last_event
+            live_entity: camera.zahrada_sub_stream
+            name: Zahrada
+          - entity: sensor.terasa_last_event
+            live_entity: camera.terasa_sub_stream
+            name: Terasa
+          - entity: sensor.brana_last_event
+            live_entity: camera.brana_sub_stream
+            name: Brána
+          - entity: sensor.servis_last_event
+            live_entity: camera.servis_sub_stream
+            name: Servis
+        zoom: 7200
+        chunk: 60
+        first_chunk: 10
+        fetch_time: 8
+        ptz: false
+        aspect_ratio: 16 / 9
+  - title: Nastavení
+    path: nastaveni
+    icon: mdi:cog
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: NVR
+            icon: mdi:harddisk
+          - type: tile
+            entity: sensor.nvr302_08s_disk_2_status
+          - type: tile
+            entity: sensor.nvr302_08s_disk_2_free
+          - type: tile
+            entity: sensor.nvr302_08s_clock_offset
+          - type: tile
+            entity: binary_sensor.nvr302_08s_alarm_push
+          - type: tile
+            entity: button.nvr302_08s_set_time
+          - type: tile
+            entity: button.nvr302_08s_restart
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.nvr302_08s_restart
+              confirmation:
+                text: Restartovat NVR? Záznam se na chvíli přeruší.
+      - type: grid
+        cards:
+          - type: heading
+            heading: Hlavní dveře
+            icon: mdi:cctv
+          - type: tile
+            entity: binary_sensor.hlavni_dvere_online
+          - type: tile
+            entity: select.hlavni_dvere_recording
+          - type: tile
+            entity: switch.hlavni_dvere_motion_detection
+          - type: tile
+            entity: switch.hlavni_dvere_intrusion_detection
+          - type: tile
+            entity: switch.hlavni_dvere_tamper_detection
+      - type: grid
+        cards:
+          - type: heading
+            heading: Zahrada
+            icon: mdi:cctv
+          - type: tile
+            entity: binary_sensor.zahrada_online
+          - type: tile
+            entity: select.zahrada_recording
+          - type: tile
+            entity: switch.zahrada_motion_detection
+          - type: tile
+            entity: switch.zahrada_intrusion_detection
+          - type: tile
+            entity: switch.zahrada_tamper_detection
+      - type: grid
+        cards:
+          - type: heading
+            heading: Terasa
+            icon: mdi:cctv
+          - type: tile
+            entity: binary_sensor.terasa_online
+          - type: tile
+            entity: select.terasa_recording
+          - type: tile
+            entity: switch.terasa_motion_detection
+          - type: tile
+            entity: switch.terasa_intrusion_detection
+          - type: tile
+            entity: switch.terasa_tamper_detection
+      - type: grid
+        cards:
+          - type: heading
+            heading: Brána
+            icon: mdi:cctv
+          - type: tile
+            entity: binary_sensor.brana_online
+          - type: tile
+            entity: select.brana_recording
+          - type: tile
+            entity: switch.brana_motion_detection
+          - type: tile
+            entity: switch.brana_intrusion_detection
+          - type: tile
+            entity: switch.brana_tamper_detection
+      - type: grid
+        cards:
+          - type: heading
+            heading: Servis
+            icon: mdi:cctv
+          - type: tile
+            entity: binary_sensor.servis_online
+          - type: tile
+            entity: select.servis_recording
+          - type: tile
+            entity: switch.servis_motion_detection
+          - type: tile
+            entity: switch.servis_intrusion_detection
+          - type: tile
+            entity: switch.servis_tamper_detection
