@@ -13,7 +13,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .const import CLOCK_DRIFT_ISSUE_SECONDS, DISK_OK, DISK_STATUS, DOMAIN, SCAN_INTERVAL, SLOW_EVERY
+from .const import CLOCK_DRIFT_ISSUE_SECONDS, DISK_OK, DISK_STATUS, DOMAIN, MAX_BACKOFF, SCAN_INTERVAL, SLOW_EVERY
 from .events import AlarmSubscription
 from .lapi import (
     ARM_MOTION,
@@ -84,6 +84,7 @@ class UniviewCoordinator(DataUpdateCoordinator[NvrState]):
         self.device_info_data: dict[str, Any] = {}
         self.alarms = AlarmSubscription(hass, self)
         self._cycle = 0
+        self._failures = 0
         self._force_slow = True
         # (channel, detection) pairs the device rejected: it will not take them, so do not ask again
         self._unsupported: set[tuple[int, str]] = set()
@@ -127,7 +128,12 @@ class UniviewCoordinator(DataUpdateCoordinator[NvrState]):
         except LapiAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except LapiError as err:
+            self._failures += 1
+            self.update_interval = min(SCAN_INTERVAL * 2**self._failures, MAX_BACKOFF)
             raise UpdateFailed(str(err)) from err
+        if self._failures:
+            self._failures = 0
+            self.update_interval = SCAN_INTERVAL
         self._force_slow = False
         state = NvrState(self.device_info_data, device_time, device_time["DeviceTime"] - time.time(), disks, channels)
         self._update_issues(state)

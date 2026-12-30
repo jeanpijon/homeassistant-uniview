@@ -174,3 +174,19 @@ async def test_unload(hass, nvr, nvr_entry):
     await setup(hass, nvr_entry)
     assert await hass.config_entries.async_unload(nvr_entry.entry_id)
     assert nvr_entry.state is ConfigEntryState.NOT_LOADED
+
+
+async def test_polling_backs_off_while_the_device_refuses_and_recovers(hass, nvr, nvr_entry):
+    """A wrong password must not be tried every minute (an NVR may lock the account)."""
+    await setup(hass, nvr_entry)
+    coordinator = nvr_entry.runtime_data
+    assert coordinator.update_interval.total_seconds() == 60
+    nvr.fail_599 = 10**6
+    intervals = []
+    for _ in range(6):
+        await coordinator.async_refresh()
+        intervals.append(coordinator.update_interval.total_seconds())
+    assert intervals == [120, 240, 480, 900, 900, 900]  # doubling, then capped at 15 minutes
+    nvr.fail_599 = 0
+    await coordinator.async_refresh()
+    assert coordinator.update_interval.total_seconds() == 60 and coordinator.last_update_success

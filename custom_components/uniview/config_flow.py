@@ -1,6 +1,7 @@
 """Add an NVR (or a single camera) by its address and login."""
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from typing import Any
 
@@ -13,6 +14,9 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNA
 from . import make_client
 from .const import CONF_TRANSCODE, DOMAIN
 from .lapi import DEFAULT_PORT, LapiAuthError, LapiError
+
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class UniviewConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -32,7 +36,9 @@ class UniviewConfigFlow(ConfigFlow, domain=DOMAIN):
             return await client.device_info(), None
         except LapiAuthError:
             return None, "invalid_auth"
-        except LapiError:
+        except LapiError as err:
+            # a device that refuses a login may do it by dropping the connection: this is then all we see
+            _LOGGER.debug("%s: could not read the device info: %r", host, err)
             return None, "cannot_connect"
         finally:
             await client.close()

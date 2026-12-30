@@ -9,6 +9,9 @@ DOMAIN = "uniview"
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SELECT, Platform.SENSOR, Platform.SWITCH]
 
 SCAN_INTERVAL = timedelta(seconds=60)
+# While the device does not answer (or keeps refusing, say after its password was changed) the polling slows down
+# to this, so that Home Assistant cannot get the account locked by trying every minute.
+MAX_BACKOFF = timedelta(minutes=15)
 # Schedules, detection settings and disks change rarely: read them every SLOW_EVERY-th poll (and after a write).
 SLOW_EVERY = 5
 
