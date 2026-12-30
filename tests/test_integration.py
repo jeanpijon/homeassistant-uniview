@@ -32,8 +32,9 @@ async def test_setup_creates_the_entities(hass, nvr, nvr_entry):
     registry = er.async_get(hass)
     entries = [e for e in registry.entities.values() if e.platform == DOMAIN]
     by_domain = lambda d: sorted(e.unique_id for e in entries if e.domain == d)  # noqa: E731
-    # one online sensor and one record select per camera; none for the three empty slots
-    assert len(by_domain("binary_sensor")) == len(CHANNELS) == len(by_domain("select"))
+    # per camera: online, motion and video loss sensors and a record select; none for the three empty slots
+    assert len(by_domain("select")) == len(CHANNELS)
+    assert len(by_domain("binary_sensor")) == 3 * len(CHANNELS) + 1  # and the NVR's "alarm push" sensor
     # only the bay with a disk in it
     assert by_domain("sensor") == sorted(f"{SERIAL}_{k}" for k in ("clock_offset", "disk2_status", "disk2_free", "disk2_used"))
     assert by_domain("button") == sorted(f"{SERIAL}_{k}" for k in ("set_time", "reboot"))

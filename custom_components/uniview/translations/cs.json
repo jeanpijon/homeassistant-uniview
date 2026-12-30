@@ -33,6 +33,15 @@
     "binary_sensor": {
       "online": {
         "name": "Online"
+      },
+      "motion_alarm": {
+        "name": "Pohyb"
+      },
+      "video_loss_alarm": {
+        "name": "Ztráta videa"
+      },
+      "alarm_push": {
+        "name": "Příjem poplachů"
       }
     },
     "button": {

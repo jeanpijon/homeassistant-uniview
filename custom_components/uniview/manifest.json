@@ -8,7 +8,8 @@
   "dependencies": [
     "http",
     "media_source",
-    "ffmpeg"
+    "ffmpeg",
+    "network"
   ],
   "documentation": "https://github.com/jeanpijon/homeassistant-uniview",
   "integration_type": "hub",

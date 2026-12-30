@@ -18,6 +18,7 @@ from .const import DOMAIN, PLATFORMS
 from .coordinator import UniviewCoordinator, configured_channels
 from .endpoints import ENDPOINTS
 from .entity import register_devices
+from .events import AlarmView
 from .replay import ReplayView
 from .lapi import LapiAuthError, LapiClient, LapiError
 
@@ -94,6 +95,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         return await _run(call, endpoint.method, path, call.data.get("query"))
 
     hass.http.register_view(ReplayView(hass))
+    hass.http.register_view(AlarmView())
     hass.services.async_register(DOMAIN, SERVICE_REQUEST, request, schema=REQUEST_SCHEMA,
                                  supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, SERVICE_CALL, named, schema=CALL_SCHEMA,
@@ -124,10 +126,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: UniviewConfigEntry) -> b
 
     entry.async_on_unload(coordinator.async_add_listener(_channels_changed))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await coordinator.alarms.async_start()
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: UniviewConfigEntry) -> bool:
+    await entry.runtime_data.alarms.async_stop()
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         await entry.runtime_data.client.close()

@@ -33,6 +33,15 @@
     "binary_sensor": {
       "online": {
         "name": "Online"
+      },
+      "motion_alarm": {
+        "name": "Motion"
+      },
+      "video_loss_alarm": {
+        "name": "Video loss"
+      },
+      "alarm_push": {
+        "name": "Alarm push"
       }
     },
     "button": {

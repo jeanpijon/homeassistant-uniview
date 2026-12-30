@@ -37,6 +37,14 @@ async def nvr():
                 store[path.replace(f"/Channels/1/", f"/Channels/{ch}/")] = copy.deepcopy(value)
     store[f"{API}/Channels/5/Storage/Schedule/Record"]["WeekPlan"] = store[f"{API}/Channels/1/Storage/Schedule/Record"]["WeekPlan"]
     store[f"{API}/System/Time"] = lambda request, body: {"TimeZone": "GMT+01:00", "DeviceTime": int(time.time()), "DateFormat": 0, "HourFormat": 1}
+    subscriptions = iter(range(1, 100))
+
+    def subscribe(request, body):
+        n = next(subscriptions)
+        fake.store[f"{API}/System/Event/Subscription/{n}"] = lambda r, b: None  # renew (PUT) and cancel (DELETE) it
+        return {"ID": n, "Reference": f"127.0.0.1:8123/Subscription/Subscribers/{n}", "CurrentTime": 1, "TerminationTime": 2}
+
+    store[f"{API}/System/Event/Subscription"] = subscribe
     fake.store.update(store)
     await fake.start()
     yield fake
