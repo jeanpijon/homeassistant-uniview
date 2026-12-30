@@ -49,6 +49,14 @@
         "name": "Set time"
       }
     },
+    "camera": {
+      "main_stream": {
+        "name": "Main stream"
+      },
+      "sub_stream": {
+        "name": "Sub stream"
+      }
+    },
     "select": {
       "record_mode": {
         "name": "Recording",
@@ -82,6 +90,9 @@
       },
       "disk_used": {
         "name": "Disk {disk} used"
+      },
+      "last_event": {
+        "name": "Last event"
       }
     },
     "switch": {

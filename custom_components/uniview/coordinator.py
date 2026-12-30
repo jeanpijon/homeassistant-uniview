@@ -15,6 +15,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .const import CLOCK_DRIFT_ISSUE_SECONDS, DISK_OK, DISK_STATUS, DOMAIN, MAX_BACKOFF, SCAN_INTERVAL, SLOW_EVERY
 from .events import AlarmSubscription
+from .timeline import ClipService
 from .lapi import (
     ARM_MOTION,
     ARM_SCHEDULE,
@@ -83,6 +84,7 @@ class UniviewCoordinator(DataUpdateCoordinator[NvrState]):
         self.client = client
         self.device_info_data: dict[str, Any] = {}
         self.alarms = AlarmSubscription(hass, self)
+        self.clips = ClipService(hass, self)
         self._cycle = 0
         self._failures = 0
         self._force_slow = True

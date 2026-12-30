@@ -99,7 +99,10 @@ class FakeLapi:
                 if path not in self.store:
                     return self._envelope(request.path_qs, code=4, text="Not Supported")
                 value = self.store[path]
-                return self._envelope(request.path_qs, value(request, body) if callable(value) else value)
+                result = value(request, body) if callable(value) else value
+                if isinstance(result, bytes):  # a snapshot is the JPEG itself, not an envelope
+                    return web.Response(body=result, content_type="image/jpeg")
+                return self._envelope(request.path_qs, result)
             if request.method in ("PUT", "POST", "DELETE"):
                 if path not in self.store:
                     return self._envelope(request.path_qs, code=4, text="Not Supported")

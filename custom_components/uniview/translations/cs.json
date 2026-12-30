@@ -49,6 +49,14 @@
         "name": "Nastavit čas"
       }
     },
+    "camera": {
+      "main_stream": {
+        "name": "Hlavní stream"
+      },
+      "sub_stream": {
+        "name": "Vedlejší stream"
+      }
+    },
     "select": {
       "record_mode": {
         "name": "Nahrávání",
@@ -82,6 +90,9 @@
       },
       "disk_used": {
         "name": "Disk {disk} využito"
+      },
+      "last_event": {
+        "name": "Poslední událost"
       }
     },
     "switch": {

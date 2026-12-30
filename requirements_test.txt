@@ -3,3 +3,5 @@ pytest-homeassistant-custom-component
 habluetooth<10
 # the ffmpeg integration (a dependency: recordings are replayed through ffmpeg) imports it
 ha-ffmpeg
+# the camera integration (each camera is a camera entity) imports it
+PyTurboJPEG

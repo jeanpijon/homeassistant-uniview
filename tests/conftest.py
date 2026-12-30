@@ -1,9 +1,20 @@
+from unittest.mock import patch
+
 import pytest
 
 
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations):
     yield
+
+
+@pytest.fixture(autouse=True)
+def extra_js():
+    """The frontend package is not in the test image (nothing here draws a page): its setup is faked and the address
+    the card is loaded from is recorded."""
+    with patch("homeassistant.components.frontend.async_setup", return_value=True), \
+         patch("custom_components.uniview.add_extra_js_url") as js:
+        yield js
 
 
 @pytest.fixture(autouse=True)
@@ -22,6 +33,7 @@ from tests.fake_lapi import FakeLapi, nvr_store
 FIXTURES = Path(__file__).parent / "fixtures"
 API = "/LAPI/V1.0"
 CHANNELS = (1, 2, 3, 5, 8)  # the cameras of the real NVR; 4, 6 and 7 are empty slots
+JPEG = b"\xff\xd8\xff\xe0fake-jpeg\xff\xd9"
 
 
 @pytest.fixture
@@ -45,6 +57,11 @@ async def nvr():
         return {"ID": n, "Reference": f"127.0.0.1:8123/Subscription/Subscribers/{n}", "CurrentTime": 1, "TerminationTime": 2}
 
     store[f"{API}/System/Event/Subscription"] = subscribe
+    for ch in CHANNELS:
+        for stream in (0, 1):
+            store[f"{API}/Channels/{ch}/Media/Video/Streams/{stream}/LiveStreamURL"] = {
+                "URL": f"rtsp://192.168.11.115:554/unicast/c{ch}/s{stream}/live"}
+            store[f"{API}/Channels/{ch}/Media/Video/Streams/{stream}/Snapshot"] = JPEG
     fake.store.update(store)
     await fake.start()
     yield fake

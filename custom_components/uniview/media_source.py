@@ -11,15 +11,12 @@ from homeassistant.components.media_source import BrowseMediaSource, MediaSource
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_TRANSCODE, DOMAIN
+from .const import CONF_TRANSCODE, DOMAIN, RECORD_TYPES
 from .coordinator import UniviewCoordinator, configured_channels
 from .lapi import LapiError
 from .replay import URL, URL_H264
 
 MONTHS_BACK = 12
-# bits of a recording's RecordType (LAPI document): which kind of event started it
-RECORD_TYPES = {0: "manual", 2: "motion", 3: "alarm input", 4: "video loss", 5: "audio", 7: "scheduled",
-                8: "face", 9: "line crossing", 10: "intrusion"}
 CALENDAR_LABEL = {1: "events", 2: "continuous"}
 
 

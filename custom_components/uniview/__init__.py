@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any
 
 import voluptuous as vol
 
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
@@ -13,13 +16,15 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady,
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.httpx_client import create_async_httpx_client
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 
-from .const import DOMAIN, PLATFORMS
+from .const import CARD_FILE, DOMAIN, FRONTEND_URL, PLATFORMS
 from .coordinator import UniviewCoordinator, configured_channels
 from .endpoints import ENDPOINTS
 from .entity import register_devices
 from .events import AlarmView
 from .replay import ReplayView
+from .timeline import PlayView, async_register_websocket
 from .lapi import LapiAuthError, LapiClient, LapiError
 
 _LOGGER = logging.getLogger(__name__)
@@ -95,7 +100,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         return await _run(call, endpoint.method, path, call.data.get("query"))
 
     hass.http.register_view(ReplayView(hass))
+    hass.http.register_view(PlayView(hass))
     hass.http.register_view(AlarmView())
+    async_register_websocket(hass)
+    # the timeline card (a copy of jeanpijon/ha-surveillance-station's, see tools/sync_card.sh), loaded on every page
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(FRONTEND_URL, str(Path(__file__).parent / "frontend"), cache_headers=False)])
+    add_extra_js_url(hass, f"{FRONTEND_URL}/{CARD_FILE}?v={(await async_get_integration(hass, DOMAIN)).version}")
     hass.services.async_register(DOMAIN, SERVICE_REQUEST, request, schema=REQUEST_SCHEMA,
                                  supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, SERVICE_CALL, named, schema=CALL_SCHEMA,
@@ -132,6 +143,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: UniviewConfigEntry) -> b
 
 async def async_unload_entry(hass: HomeAssistant, entry: UniviewConfigEntry) -> bool:
     await entry.runtime_data.alarms.async_stop()
+    await entry.runtime_data.clips.async_stop()
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         await entry.runtime_data.client.close()

@@ -30,10 +30,16 @@ CHUNK = 64 * 1024
 SOCKET_TIMEOUT_US = 5_000_000
 
 
+def video_args(h264: bool, copy_tag: list[str] | None = None) -> list[str]:
+    """Copy the video, or, for browsers that cannot play H.265, make it 720p H.264."""
+    if h264:
+        return ["-vf", "scale=1280:-2", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-pix_fmt", "yuv420p"]
+    return ["-c:v", "copy", *(copy_tag or [])]
+
+
 def ffmpeg_command(binary: str, rtsp_url: str, duration: int, h264: bool = False) -> list[str]:
-    """Copy the recording into a fragmented MP4, or, for browsers that cannot play H.265, make it 720p H.264."""
-    video = (["-vf", "scale=1280:-2", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-pix_fmt", "yuv420p"]
-             if h264 else ["-c:v", "copy"])
+    """Copy the recording into a fragmented MP4, or make it 720p H.264."""
+    video = video_args(h264)
     return [
         binary, "-nostdin", "-loglevel", "error",
         "-rtsp_transport", "tcp", "-timeout", str(SOCKET_TIMEOUT_US), "-i", rtsp_url,

@@ -185,6 +185,8 @@ class LapiClient:
                     raise LapiAuthError(f"{self.host} refused the user name or password", path=path)
                 if response.status_code >= 400:
                     raise LapiError(f"{self.host} answered HTTP {response.status_code} to {method} {path}", path=path)
+                if response.headers.get("content-type", "").startswith("image/"):
+                    return response.content  # a snapshot comes as the picture itself
                 return self._unwrap(response, path)
         if isinstance(last_error, LapiError):
             raise last_error
@@ -294,6 +296,18 @@ class LapiClient:
         data = await self.get(f"{API}/Channels/{channel}/Media/Video/Streams/RecordURL",
                               Begin=int(begin), End=int(end), Types=types)
         return data["URL"]
+
+    async def live_url(self, channel: int, stream: int = 0) -> str:
+        """The RTSP address of a camera's live stream (0 main, 1 sub), without the login."""
+        data = await self.get(f"{API}/Channels/{channel}/Media/Video/Streams/{stream}/LiveStreamURL")
+        return data["URL"]
+
+    async def snapshot(self, channel: int, stream: int = 0) -> bytes:
+        """A JPEG of what the camera sees now."""
+        data = await self.get(f"{API}/Channels/{channel}/Media/Video/Streams/{stream}/Snapshot")
+        if not isinstance(data, bytes):
+            raise LapiError(f"{self.host} did not answer with a picture", path=f"Channels/{channel}/.../Snapshot")
+        return data
 
     # -- detection ---------------------------------------------------------------------------------------
 

@@ -36,7 +36,9 @@ async def test_setup_creates_the_entities(hass, nvr, nvr_entry):
     assert len(by_domain("select")) == len(CHANNELS)
     assert len(by_domain("binary_sensor")) == 3 * len(CHANNELS) + 1  # and the NVR's "alarm push" sensor
     # only the bay with a disk in it
-    assert by_domain("sensor") == sorted(f"{SERIAL}_{k}" for k in ("clock_offset", "disk2_status", "disk2_free", "disk2_used"))
+    assert by_domain("sensor") == sorted([f"{SERIAL}_{k}" for k in ("clock_offset", "disk2_status", "disk2_free", "disk2_used")]
+                                         + [f"{SERIAL}_{ch}_last_event" for ch in CHANNELS])
+    assert len(by_domain("camera")) == 2 * len(CHANNELS)  # main and sub stream of each
     assert by_domain("button") == sorted(f"{SERIAL}_{k}" for k in ("set_time", "reboot"))
     # motion detection is armed by a week plan, intrusion has a rule: only those the captured NVR answered
     assert {e.unique_id.split("_", 1)[1] for e in entries if e.domain == "switch"} == {
