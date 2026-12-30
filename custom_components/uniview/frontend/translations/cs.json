@@ -18,6 +18,7 @@
   "sign_failed": "Adresu přehrávání se nepodařilo podepsat",
   "fetching": "Načítám záznam…",
   "no_recording": "V tomto čase není záznam",
+  "codec_unsupported": "Tento prohlížeč neumí přehrát formát záznamu (nejspíš H.265). Zkuste jiný prohlížeč nebo aplikaci, případně nechte server převést záznam na H.264.",
   "not_found": "Entita {entity} nenalezena",
   "unmute": "Klepnutím zapnete zvuk",
   "reset_zoom": "Obnovit zoom",
@@ -31,5 +32,13 @@
   "ptz_preset": "Předvolba…",
   "ptz_failed": "Příkaz PTZ selhal",
   "sound": "Zvuk zap/vyp",
-  "days": ["Ne", "Po", "Út", "St", "Čt", "Pá", "So"]
+  "days": [
+    "Ne",
+    "Po",
+    "Út",
+    "St",
+    "Čt",
+    "Pá",
+    "So"
+  ]
 }

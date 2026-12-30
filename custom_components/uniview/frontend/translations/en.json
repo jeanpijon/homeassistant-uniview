@@ -18,6 +18,7 @@
   "sign_failed": "Could not sign the playback URL",
   "fetching": "Fetching recording…",
   "no_recording": "No recording at this time",
+  "codec_unsupported": "This browser cannot play the recording's video format (probably H.265). Try another browser or the app, or let the server convert it to H.264.",
   "not_found": "{entity} not found",
   "unmute": "Tap for sound",
   "reset_zoom": "Reset zoom",
